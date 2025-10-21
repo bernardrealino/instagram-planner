@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Insta Grid Planner — Enhanced</title>
+
+<!-- ===== Styles ===== -->
+<style>
+  :root{
+    --left-min:160px;--right-min:280px;--g-min:240px;
+    --primary:#007bff;--bg:#f5f7fa;--text:#111;
+  }
+  body{
+    margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto;
+    background:var(--bg);color:var(--text);
+    height:100vh;display:flex;flex-direction:column;
+  }
+  .topbar{
+    height:48px;background:#fff;border-bottom:1px solid #e6e8eb;
+    display:flex;align-items:center;gap:10px;padding:0 12px;
+    position:sticky;top:0;z-index:10;
+  }
+  .topbar .title{font-weight:600}
+  .layout{flex:1;display:flex;min-height:0;overflow:hidden}
+  .pane{background:#fff;border-right:1px solid #eceff2;overflow:auto}
+  .left,.center,.right{padding:12px;display:flex;flex-direction:column}
+  .left{width:240px;min-width:var(--left-min)}
+  .center{flex:1;min-width:var(--g-min)}
+  .right{width:320px;min-width:var(--right-min)}
+  .split{width:6px;cursor:col-resize;background:transparent;display:flex;align-items:center;justify-content:center}
+  .split:after{content:'';width:2px;background:rgba(0,0,0,0.06);height:60%;border-radius:2px;transition:background .2s}
+  .split:hover:after{background:rgba(0,0,0,0.15)}
+  footer{height:34px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#6b7280;background:#fff;border-top:1px solid #e6e8eb}
+
+  /* Buttons */
+  .btn{
+    padding:8px 10px;border-radius:6px;border:1px solid #d8dbe0;background:#fff;
+    cursor:pointer;transition:all .2s;
+  }
+  .btn:hover{background:#f0f2f5}
+  .btn.primary{background:var(--primary);color:white;border-color:var(--primary)}
+  .btn.primary:hover{background:#0064d1}
+
+  /* Calendar */
+  .cal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+  .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+  .cal-day{
+    padding:8px;border-radius:6px;background:#fbfcfd;
+    min-height:56px;display:flex;flex-direction:column;justify-content:space-between;
+    transition:all .2s;cursor:pointer;
+  }
+  .cal-day:hover{background:#f0f6ff}
+  .cal-day.has{background:#eff8ff;border:1px solid #d6eeff}
+  .cal-day.today{outline:2px solid #ffe9b3}
+  .cal-day.active{background:#d0e6ff;border:1px solid #91c9ff}
+  .muted{color:#667085;font-size:13px}
+
+  /* Grid */
+  .grid-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+  .tile{
+    position:relative;border-radius:8px;overflow:hidden;background:#eee;aspect-ratio:1/1;cursor:pointer;transition:transform .2s;
+  }
+  .tile:hover{transform:scale(1.02)}
+  .tile img{width:100%;height:100%;object-fit:cover;display:block}
+  .tile .caption{position:absolute;left:0;right:0;bottom:0;padding:6px;background:linear-gradient(180deg,transparent,rgba(0,0,0,0.55));color:#fff;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tile .meta{position:absolute;left:6px;top:6px;background:rgba(0,0,0,0.35);color:#fff;padding:3px 6px;border-radius:6px;font-size:11px}
+  .tile .del{position:absolute;right:6px;top:6px;background:rgba(0,0,0,0.5);color:#fff;border:none;border-radius:50%;width:26px;height:26px;cursor:pointer}
+  .add-tile{display:flex;align-items:center;justify-content:center;font-size:34px;color:#9aa3ae;border:2px dashed #e5e8eb;border-radius:8px;transition:background .2s}
+  .add-tile:hover{background:#f8fafc}
+
+  /* Details */
+  .details h3{margin:0 0 6px 0}
+  label{display:block;font-weight:600;margin-top:8px;font-size:13px}
+  input[type="text"],textarea,input[type="date"],select{
+    width:100%;padding:8px;border-radius:8px;border:1px solid #e0e3e6;
+    box-sizing:border-box;font-size:14px;
+  }
+  textarea{min-height:80px;resize:vertical}
+  .actions{display:flex;gap:8px;margin-top:8px}
+</style>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="title">Insta Grid Planner</div>
+  <div style="flex:1"></div>
+  <div class="muted">Resizable • Calendar-linked • Profiles</div>
+</div>
+
+<div class="layout" id="layoutRoot">
+  <div class="pane left" id="leftPane">
+    <div class="cal-head">
+      <strong id="monthLabel">Month</strong>
+      <div>
+        <button class="btn" id="prevMonth">◀</button>
+        <button class="btn" id="nextMonth">▶</button>
+      </div>
+    </div>
+    <div class="muted" style="margin-bottom:8px">Click a date to filter posts.</div>
+    <div id="calendarGrid" class="cal-grid"></div>
+    <div style="margin-top:10px;display:flex;gap:8px">
+      <button class="btn" id="clearFilter">Show all</button>
+      <button class="btn primary" id="addToDate">Add to date</button>
+    </div>
+  </div>
+
+  <div class="split" id="splitLeft"></div>
+
+  <div class="pane center" id="centerPane">
+    <div class="grid-head">
+      <div style="display:flex;gap:8px;align-items:center">
+        <select id="profileSelect"></select>
+        <button class="btn" id="newProfile">+ New</button>
+        <button class="btn" id="delProfile">🗑</button>
+      </div>
+      <div class="muted" id="filterLabel">Showing all posts</div>
+    </div>
+    <div id="grid" class="grid"></div>
+  </div>
+
+  <div class="split" id="splitRight"></div>
+
+  <div class="pane right" id="rightPane">
+    <div class="details">
+      <h3>Post Details</h3>
+      <button class="btn primary" id="addImages" style="margin-bottom:8px">+ Add photos</button>
+      <label>Profile</label>
+      <select id="profileSelectRight"></select>
+      <div id="noSel" class="muted" style="margin-top:12px">Select a post to edit</div>
+      <div id="detailBox" style="display:none">
+        <img id="detailImg" src="" style="width:100%;border-radius:8px;max-height:280px;object-fit:cover;border:1px solid #eef2f6;margin-top:8px"/>
+        <label>Caption</label><textarea id="captionInp" placeholder="Write caption..."></textarea>
+        <label>Notes</label><textarea id="notesInp" placeholder="Ideas or remarks..."></textarea>
+        <label>Schedule</label><input type="date" id="scheduleInp"/>
+        <label>Original file path (optional)</label><input type="text" id="pathInp" placeholder="Paste absolute path"/>
+        <div class="actions">
+          <button class="btn primary" id="saveBtn">Save</button>
+          <button class="btn" id="deleteBtn">Delete</button>
+          <button class="btn" id="revealBtn">Show file name</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  Data stored locally • Supports drag & drop reordering • Auto-saves changes
+</footer>
+
+<!-- ===== Script ===== -->
+<script>
+const stateKey = 'instagrid_v2';
+let state = { profiles:{default:[]}, activeProfile:'default', layout:{leftW:240,rightW:320} };
+
+const $ = id => document.getElementById(id);
+
+function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+function fmtDate(d){ return d.toISOString().split('T')[0]; }
+function today(){ return fmtDate(new Date()); }
+
+function loadState(){
+  try{ const raw=localStorage.getItem(stateKey); if(raw) state=JSON.parse(raw); }
+  catch{ state={profiles:{default:[]},activeProfile:'default',layout:{leftW:240,rightW:320}}; }
+}
+function saveState(){ localStorage.setItem(stateKey, JSON.stringify(state)); }
+
+/* --- Layout --- */
+const leftPane=$('leftPane'), rightPane=$('rightPane');
+function applyLayout(){ leftPane.style.width=state.layout.leftW+'px'; rightPane.style.width=state.layout.rightW+'px'; }
+function makeDraggable(split, side){
+  let drag=false,startX,startW;
+  split.addEventListener('mousedown',e=>{
+    drag=true; startX=e.clientX; startW=parseInt(getComputedStyle(side==='left'?leftPane:rightPane).width);
+    document.body.style.cursor='col-resize';
+  });
+  window.addEventListener('mousemove',e=>{
+    if(!drag) return;
+    const dx=e.clientX-startX;
+    if(side==='left') state.layout.leftW=Math.max(160,startW+dx);
+    else state.layout.rightW=Math.max(220,startW-dx);
+    applyLayout();
+  });
+  window.addEventListener('mouseup',()=>{ if(drag){drag=false;document.body.style.cursor='';saveState();}});
+}
+makeDraggable($('splitLeft'),'left'); makeDraggable($('splitRight'),'right');
+
+/* --- Profiles --- */
+function renderProfiles(){
+  const selects=[$('profileSelect'),$('profileSelectRight')];
+  for(const sel of selects){ sel.innerHTML=''; for(const name of Object.keys(state.profiles)){ const o=document.createElement('option'); o.value=name;o.textContent=name; if(name===state.activeProfile)o.selected=true; sel.appendChild(o);} }
+}
+function setProfile(name){ state.activeProfile=name; renderProfiles(); saveState(); renderCalendar(); renderGrid(); closeDetail(); }
+
+/* --- Calendar --- */
+let year,month,filterDate=null;
+function openMonth(y,m){ year=y; month=m; $('monthLabel').textContent=new Date(y,m).toLocaleString(undefined,{month:'long',year:'numeric'}); renderCalendar(); }
+function renderCalendar(){
+  const el=$('calendarGrid'); el.innerHTML='';
+  const first=new Date(year,month,1), start=first.getDay(), days=new Date(year,month+1,0).getDate();
+  for(let i=0;i<start;i++){ el.appendChild(document.createElement('div')); }
+  const posts=state.profiles[state.activeProfile]||[]; const counts={}; posts.forEach(p=>{if(p.schedule)counts[p.schedule]=(counts[p.schedule]||0)+1});
+  for(let d=1;d<=days;d++){ const date=fmtDate(new Date(year,month,d)); const div=document.createElement('div');
+    div.className='cal-day'+(counts[date]?' has':'')+(date===today()?' today':'')+(filterDate===date?' active':'');
+    div.innerHTML=`<div style="font-weight:600">${d}</div><div style="font-size:12px;color:#1e63d3">${counts[date]?counts[date]+' post(s)':''}</div>`;
+    div.onclick=()=>{ filterDate=filterDate===date?null:date; renderGrid(); renderCalendar(); $('filterLabel').textContent=filterDate?'Showing '+date:'Showing all posts';};
+    el.appendChild(div);
+  }
+}
+
+/* --- Grid --- */
+function renderGrid(){
+  const grid=$('grid'); grid.innerHTML='';
+  const posts=(state.profiles[state.activeProfile]||[]).filter(p=>!filterDate||p.schedule===filterDate);
+  posts.forEach((it,i)=>{
+    const tile=document.createElement('div'); tile.className='tile';
+    tile.innerHTML=`<img src="${it.thumbnail}"/>${it.caption?`<div class='caption'>${it.caption}</div>`:''}${it.schedule?`<div class='meta'>${it.schedule}</div>`:''}<button class='del'>✕</button>`;
+    tile.querySelector('.del').onclick=e=>{e.stopPropagation();if(confirm('Delete this image?')){state.profiles[state.activeProfile].splice(i,1);saveState();renderGrid();renderCalendar();}};
+    tile.onclick=()=>openDetail(i);
+    grid.appendChild(tile);
+  });
+  const add=document.createElement('div'); add.className='tile add-tile'; add.textContent='+'; add.onclick=()=>addPhotos(null);
+  grid.appendChild(add);
+  if(window._sort)window._sort.destroy();
+  window._sort=Sortable.create(grid,{animation:150,filter:'.add-tile',onEnd:e=>{
+    const items=Array.from(grid.querySelectorAll('.tile img')).map(im=>im.src);
+    const reordered=[]; items.forEach(src=>{const f=state.profiles[state.activeProfile].find(p=>p.thumbnail===src);if(f)reordered.push(f);});
+    state.profiles[state.activeProfile]=reordered; saveState();
+  }});
+}
+
+/* --- File handling --- */
+let fileInput;
+function ensureFileInput(){
+  if(!fileInput){ fileInput=document.createElement('input'); fileInput.type='file'; fileInput.accept='image/*'; fileInput.multiple=true; fileInput.style.display='none'; document.body.appendChild(fileInput);}
+}
+function addPhotos(date){
+  ensureFileInput();
+  fileInput.onchange=async e=>{
+    const files=Array.from(e.target.files||[]);
+    for(const f of files){
+      const thumb=await compressImage(f,600);
+      state.profiles[state.activeProfile].unshift({id:uid(),thumbnail:thumb,caption:'',notes:'',schedule:date||null,originalPath:'',name:f.name});
+    }
+    saveState(); renderGrid(); renderCalendar(); fileInput.value='';
+  };
+  fileInput.click();
+}
+function compressImage(file,max){
+  return new Promise(res=>{
+    const r=new FileReader(); r.onload=()=>{const img=new Image(); img.onload=()=>{const c=document.createElement('canvas'); const s=Math.min(1,max/Math.max(img.width,img.height)); c.width=img.width*s;c.height=img.height*s; const ctx=c.getContext('2d');ctx.drawImage(img,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',0.75));}; img.src=r.result;}; r.readAsDataURL(file);
+  });
+}
+
+/* --- Detail panel --- */
+const noSel=$('noSel'), detailBox=$('detailBox');
+const captionInp=$('captionInp'),notesInp=$('notesInp'),scheduleInp=$('scheduleInp'),pathInp=$('pathInp');
+const detailImg=$('detailImg');
+let selection=null;
+function openDetail(i){
+  const post=state.profiles[state.activeProfile][i]; if(!post)return;
+  selection={i}; noSel.style.display='none'; detailBox.style.display='block';
+  detailImg.src=post.thumbnail; captionInp.value=post.caption||''; notesInp.value=post.notes||''; scheduleInp.value=post.schedule||''; pathInp.value=post.originalPath||'';
+}
+function closeDetail(){ selection=null; noSel.style.display='block'; detailBox.style.display='none'; }
+
+$('saveBtn').onclick=()=>{
+  if(!selection)return;
+  const post=state.profiles[state.activeProfile][selection.i];
+  post.caption=captionInp.value.trim(); post.notes=notesInp.value.trim(); post.schedule=scheduleInp.value||null; post.originalPath=pathInp.value.trim();
+  saveState(); renderGrid(); renderCalendar();
+};
+$('deleteBtn').onclick=()=>{ if(!selection)return; if(confirm('Delete this post?')){state.profiles[state.activeProfile].splice(selection.i,1);saveState();renderGrid();renderCalendar();closeDetail();}};
+$('revealBtn').onclick=()=>{if(selection){const post=state.profiles[state.activeProfile][selection.i]; alert('File: '+(post.originalPath||post.name));}};
+
+/* --- Controls --- */
+$('newProfile').onclick=()=>{const n=prompt('New profile name:');if(!n)return;if(state.profiles[n])return alert('Exists');state.profiles[n]=[];setProfile(n);};
+$('delProfile').onclick=()=>{if(confirm('Delete profile?')){delete state.profiles[state.activeProfile]; const k=Object.keys(state.profiles); state.activeProfile=k[0]||'default'; if(!state.profiles[state.activeProfile])state.profiles[state.activeProfile]=[]; setProfile(state.activeProfile);} };
+$('profileSelect').onchange=e=>setProfile(e.target.value);
+$('profileSelectRight').onchange=e=>setProfile(e.target.value);
+$('addImages').onclick=()=>addPhotos(null);
+$('addToDate').onclick=()=>{const date=filterDate||prompt('Enter YYYY-MM-DD:');if(date)addPhotos(date);};
+$('prevMonth').onclick=()=>openMonth(year,month-1);
+$('nextMonth').onclick=()=>openMonth(year,month+1);
+$('clearFilter').onclick=()=>{filterDate=null;renderGrid();renderCalendar();$('filterLabel').textContent='Showing all posts';};
+
+/* --- Init --- */
+loadState(); renderProfiles(); applyLayout();
+const now=new Date(); openMonth(now.getFullYear(),now.getMonth()); renderGrid();
+window.addEventListener('beforeunload',saveState);
+</script>
+</body>
+</html>
